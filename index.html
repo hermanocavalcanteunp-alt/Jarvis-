@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVIS PRO</title>
+
+<style>
+body {
+    margin:0;
+    background:black;
+    color:#0ff;
+    font-family:Arial;
+    text-align:center;
+}
+
+h1 {
+    margin-top:20px;
+    letter-spacing:5px;
+}
+
+#hud {
+    width:220px;
+    height:220px;
+    border:2px solid cyan;
+    border-radius:50%;
+    margin:40px auto;
+    animation:pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% {transform:scale(1);}
+    50% {transform:scale(1.15);}
+    100% {transform:scale(1);}
+}
+
+#text {
+    color:#0f0;
+    padding:20px;
+    min-height:80px;
+}
+
+button {
+    padding:12px 20px;
+    margin:10px;
+    border:none;
+    border-radius:20px;
+    background:cyan;
+    cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>JARVIS PRO</h1>
+
+<div id="hud"></div>
+
+<div id="text">Clique em iniciar e diga: "Jarvis"</div>
+
+<button onclick="start()">Iniciar 🎤</button>
+<button onclick="stop()">Parar ⛔</button>
+
+<script>
+// 🔥 CONFIGURAÇÃO
+const SERVER_URL = "http://SEU_IP:3000";
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const recognition = new SpeechRecognition();
+
+recognition.lang = "pt-BR";
+recognition.continuous = true;
+
+let listening = false;
+let wakeMode = true;
+
+// 🔁 Reinicia automático
+recognition.onend = () => {
+    if(listening) recognition.start();
+};
+
+recognition.onresult = async (event) => {
+    let speech = event.results[event.results.length -1][0].transcript.toLowerCase();
+    document.getElementById("text").innerText = speech;
+
+    // WAKE WORD
+    if(wakeMode && speech.includes("jarvis")){
+        wakeMode = false;
+        speakLocal("Sim, senhor.");
+        return;
+    }
+
+    // COMANDO
+    if(!wakeMode){
+        wakeMode = true;
+        await askServer(speech);
+    }
+};
+
+// 🧠 IA via servidor
+async function askServer(prompt){
+    const display = document.getElementById("text");
+    display.innerText = "Pensando...";
+
+    try{
+        let res = await fetch(SERVER_URL + "/ask", {
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json"
+            },
+            body: JSON.stringify({ prompt })
+        });
+
+        let data = await res.json();
+        display.innerText = data.answer;
+
+        playVoice(data.answer);
+
+    }catch(e){
+        display.innerText = "Erro servidor";
+    }
+}
+
+// 🔊 VOZ REAL (servidor)
+async function playVoice(text){
+    try{
+        let res = await fetch(SERVER_URL + "/speak", {
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json"
+            },
+            body: JSON.stringify({ text })
+        });
+
+        let blob = await res.blob();
+        let audio = new Audio(URL.createObjectURL(blob));
+        audio.play();
+
+    }catch(e){
+        speakLocal("Erro na voz");
+    }
+}
+
+// fallback voz local
+function speakLocal(text){
+    let utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "pt-BR";
+    speechSynthesis.speak(utter);
+}
+
+// CONTROLE
+function start(){
+    if(!listening){
+        listening = true;
+        recognition.start();
+        document.getElementById("text").innerText = "Jarvis online...";
+    }
+}
+
+function stop(){
+    listening = false;
+    recognition.stop();
+    document.getElementById("text").innerText = "Jarvis desligado.";
+}
+</script>
+
+</body>
+</html>
